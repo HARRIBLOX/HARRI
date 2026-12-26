@@ -1,0 +1,6 @@
+{
+  "name": "HARRI — Personal Digital Archive",
+  "description": "A personal 3D optical disc archive with an instanced broken-mirror shard cursor field, smoked-glass jewel cases, spinning iridescent discs, and dual Asuka Red / Rei Blue themes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
