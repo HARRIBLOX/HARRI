@@ -14,13 +14,14 @@ import {
 } from 'lucide-react';
 import { DISC_CATALOGUE, type ThemeMode } from '@/lib/discs';
 import { archiveAudio } from '@/lib/audio';
+import { assetUrl } from '@/lib/basePath';
 import HarriStage, { type IntroPhase } from './HarriStage';
 import ChapterOverlay from './ChapterOverlay';
 import GlassSplash from './GlassSplash';
 import DiscordLanyard from './DiscordLanyard';
 import NervTerminal from './NervTerminal';
 
-const SOUNDTRACK_SRC = '/assets/aistudio/Iamvalenine_X_Horus_III_-_Conzept_7_128k_e792ae23.mp3';
+const SOUNDTRACK_SRC = assetUrl('/assets/aistudio/Iamvalenine_X_Horus_III_-_Conzept_7_128k_e792ae23.mp3');
 const THEME_EVENT = 'harri-theme-change';
 
 function subscribeTheme(cb: () => void) {
@@ -363,7 +364,7 @@ export default function HarriArchive() {
           aria-hidden="true"
           className="fixed inset-0 z-0 bg-cover bg-center"
           style={{
-            backgroundImage: 'url(/assets/aistudio/wallpaperflare.com_wallpaper_2ded252f.jpg)',
+            backgroundImage: `url(${assetUrl('/assets/aistudio/wallpaperflare.com_wallpaper_2ded252f.jpg')})`,
             filter: theme === 'asuka' ? 'brightness(0.46) contrast(1.16) saturate(0.75)' : 'brightness(0.46) contrast(1.14)',
           }}
         />

@@ -1,3 +1,5 @@
+import { assetUrl } from './basePath';
+
 export type ThemeMode = 'asuka' | 'rei';
 
 export interface HardwareSpec {
@@ -118,7 +120,7 @@ export const DISC_CATALOGUE: DiscChapter[] = [
     secondaryHexAsuka: '#fee2e2',
     secondaryHexRei: '#e0f2fe',
     artStyle: 'unit01',
-    editorialImage: '/images/unit01-server.jpg',
+    editorialImage: assetUrl('/images/unit01-server.jpg'),
     editorialImageAlt: 'Dark industrial matte black server chassis with subtle rim reflections',
     editorialCaption: 'Industrial server study — dark steel enclosure aesthetic for Unit 01 & NERV.',
     paragraphs: [
@@ -184,7 +186,7 @@ export const DISC_CATALOGUE: DiscChapter[] = [
     secondaryHexAsuka: '#ffe4e6',
     secondaryHexRei: '#dbeafe',
     artStyle: 'bloxwatch',
-    editorialImage: '/images/blox-watch.jpg',
+    editorialImage: assetUrl('/images/blox-watch.jpg'),
     editorialImageAlt: 'Abstract precision optical aperture rings over dark layered glass planes',
     editorialCaption: 'Visual study representing Blox Watch.',
     paragraphs: [
@@ -213,7 +215,7 @@ export const DISC_CATALOGUE: DiscChapter[] = [
     secondaryHexAsuka: '#fee2e2',
     secondaryHexRei: '#f8fafc',
     artStyle: 'blender',
-    editorialImage: '/images/blender-study.jpg',
+    editorialImage: assetUrl('/images/blender-study.jpg'),
     editorialImageAlt: 'Studio 3D render of smoked optical glass monoliths and brushed titanium rings',
     editorialCaption: 'Refraction and brushed metal study — smoked glass, caustics, and sharp rim lighting.',
     paragraphs: [
@@ -241,7 +243,7 @@ export const DISC_CATALOGUE: DiscChapter[] = [
     secondaryHexAsuka: '#fff1f2',
     secondaryHexRei: '#e0f2fe',
     artStyle: 'roblox',
-    editorialImage: '/images/roblox-world.jpg',
+    editorialImage: assetUrl('/images/roblox-world.jpg'),
     editorialImageAlt: 'Minimalist brutalist floating architectural concrete arches in blue-white mist',
     editorialCaption: 'Atmospheric spatial mood study for brutalist game-world architecture.',
     paragraphs: [
@@ -333,7 +335,7 @@ export const DISC_CATALOGUE: DiscChapter[] = [
     secondaryHexAsuka: '#fecaca',
     secondaryHexRei: '#38bdf8',
     artStyle: 'future',
-    editorialImage: '/images/future-odin.jpg',
+    editorialImage: assetUrl('/images/future-odin.jpg'),
     editorialImageAlt: 'Curved optical glass lens monolith illuminated in icy blue inside dark fog',
     editorialCaption: 'Atmospheric glass monolith concept representing O.D.I.N. and upcoming work.',
     paragraphs: [

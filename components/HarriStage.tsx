@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { DISC_CATALOGUE, type DiscChapter, type ThemeMode } from '@/lib/discs';
 import { archiveAudio } from '@/lib/audio';
+import { assetUrl } from '@/lib/basePath';
 import { createContactShadowTexture } from '@/lib/textures';
 import { createMirrorFieldMaterial } from '@/lib/three/shaders';
 import {
@@ -833,7 +834,7 @@ export default function HarriStage({
         aria-hidden="true"
         className="absolute inset-0 bg-cover bg-center will-change-transform transition-[filter] duration-500"
         style={{
-          backgroundImage: 'url(/assets/aistudio/wallpaperflare.com_wallpaper_2ded252f.jpg)',
+          backgroundImage: `url(${assetUrl('/assets/aistudio/wallpaperflare.com_wallpaper_2ded252f.jpg')})`,
           filter:
             theme === 'asuka'
               ? 'brightness(0.56) contrast(1.18) saturate(0.82)'

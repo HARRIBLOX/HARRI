@@ -1,4 +1,4 @@
-name: Deploy HARRI Archive to GitHub Pages
+name: Deploy to GitHub Pages
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: "pages"
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -30,10 +30,26 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Detect GitHub Pages base path
+        id: basepath
+        run: |
+          REPO_NAME="${{ github.event.repository.name }}"
+          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          REPO_LOWER=$(echo "$REPO_NAME" | tr '[:upper:]' '[:lower:]')
+          if [ "$REPO_LOWER" = "${OWNER_LOWER}.github.io" ]; then
+            echo "value=" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=/${REPO_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build static export
         env:
-          NEXT_PUBLIC_BASE_PATH: /harri
+          GITHUB_PAGES: "true"
+          NEXT_PUBLIC_BASE_PATH: ${{ steps.basepath.outputs.value }}
         run: npm run build
+
+      - name: Add .nojekyll marker
+        run: touch out/.nojekyll
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
