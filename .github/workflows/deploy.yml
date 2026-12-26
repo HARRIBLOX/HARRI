@@ -31,8 +31,11 @@ jobs:
           if [ -f package-lock.json ]; then
             npm ci
           else
-            npm install
+            npm install --no-audit --no-fund --legacy-peer-deps
           fi
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
 
       - name: Detect GitHub Pages base path
         id: basepath
@@ -48,6 +51,7 @@ jobs:
 
       - name: Build static export
         env:
+          NODE_ENV: production
           GITHUB_PAGES: "true"
           NEXT_PUBLIC_BASE_PATH: ${{ steps.basepath.outputs.value }}
         run: npm run build
