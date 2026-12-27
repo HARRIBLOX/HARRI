@@ -80,9 +80,9 @@ class ArchiveAudio {
   }
 
   /**
-   * Realistic glass window break & cascading shard particle shimmer triggered by user click.
+   * Viscous liquid oil ripple & iridescent dissolving swell triggered on glass touch.
    */
-  public playGlassShatter(muted = false) {
+  public playOilRipple(muted = false) {
     if (muted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -91,62 +91,68 @@ class ArchiveAudio {
     }
     const t = ctx.currentTime;
 
-    // 1. Crisp impact crack noise burst (band-passed white noise)
+    // 1. Deep viscous sub-surface pulse sweeping gently downward
+    const sub = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(165, t);
+    sub.frequency.exponentialRampToValueAtTime(52, t + 0.95);
+    subGain.gain.setValueAtTime(0.0001, t);
+    subGain.gain.linearRampToValueAtTime(0.11, t + 0.06);
+    subGain.gain.exponentialRampToValueAtTime(0.0001, t + 1.25);
+    sub.connect(subGain);
+    subGain.connect(ctx.destination);
+    sub.start(t);
+    sub.stop(t + 1.3);
+
+    // 2. Soft low-pass filtered liquid wash (pink-ish smoothed noise swell)
     const sampleRate = ctx.sampleRate;
-    const burstLen = Math.floor(sampleRate * 0.22);
-    const buffer = ctx.createBuffer(1, burstLen, sampleRate);
+    const washLen = Math.floor(sampleRate * 1.15);
+    const buffer = ctx.createBuffer(1, washLen, sampleRate);
     const data = buffer.getChannelData(0);
-    for (let i = 0; i < burstLen; i++) {
-      const env = Math.pow(1 - i / burstLen, 2.8);
-      data[i] = (Math.random() * 2 - 1) * env;
+    let last = 0;
+    for (let i = 0; i < washLen; i++) {
+      const white = Math.random() * 2 - 1;
+      last = (last + 0.045 * white) / 1.045;
+      data[i] = last * 3.0;
     }
-    const noise = ctx.createBufferSource();
-    noise.buffer = buffer;
+    const wash = ctx.createBufferSource();
+    wash.buffer = buffer;
 
     const filter = ctx.createBiquadFilter();
-    filter.type = 'highpass';
-    filter.frequency.setValueAtTime(1900, t);
-    filter.Q.setValueAtTime(1.4, t);
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(420, t);
+    filter.frequency.exponentialRampToValueAtTime(1180, t + 0.35);
+    filter.frequency.exponentialRampToValueAtTime(240, t + 1.1);
+    filter.Q.setValueAtTime(2.2, t);
 
-    const nGain = ctx.createGain();
-    nGain.gain.setValueAtTime(0.24, t);
-    nGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    const wGain = ctx.createGain();
+    wGain.gain.setValueAtTime(0.0001, t);
+    wGain.gain.linearRampToValueAtTime(0.14, t + 0.14);
+    wGain.gain.exponentialRampToValueAtTime(0.0001, t + 1.15);
 
-    noise.connect(filter);
-    filter.connect(nGain);
-    nGain.connect(ctx.destination);
-    noise.start(t);
+    wash.connect(filter);
+    filter.connect(wGain);
+    wGain.connect(ctx.destination);
+    wash.start(t);
 
-    // 2. Low glass pane thump
-    const thump = ctx.createOscillator();
-    const thumpGain = ctx.createGain();
-    thump.type = 'triangle';
-    thump.frequency.setValueAtTime(180, t);
-    thump.frequency.exponentialRampToValueAtTime(48, t + 0.14);
-    thumpGain.gain.setValueAtTime(0.14, t);
-    thumpGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-    thump.connect(thumpGain);
-    thumpGain.connect(ctx.destination);
-    thump.start(t);
-    thump.stop(t + 0.18);
-
-    // 3. Cascading crystalline shard tinkles
-    const freqs = [1640, 2180, 2760, 3280, 3920, 4480, 2940, 3580, 5120, 2410];
-    freqs.forEach((f, idx) => {
-      const delay = 0.015 + idx * 0.028 + Math.random() * 0.03;
+    // 3. Shimmering iridescent harmonic glide (soft water-glass overtones)
+    const harmonics = [392, 523.25, 659.25, 783.99];
+    harmonics.forEach((f, idx) => {
+      const delay = idx * 0.055;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
-      const jitter = f + (Math.random() - 0.5) * 320;
-      osc.frequency.setValueAtTime(jitter, t + delay);
-      osc.frequency.exponentialRampToValueAtTime(jitter * (0.86 + Math.random() * 0.1), t + delay + 0.28);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f * 0.96, t + delay);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.03, t + delay + 0.45);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.99, t + delay + 1.05);
       gain.gain.setValueAtTime(0.0001, t + delay);
-      gain.gain.linearRampToValueAtTime(0.028 - idx * 0.0018, t + delay + 0.006);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + delay + 0.36 + Math.random() * 0.22);
+      gain.gain.linearRampToValueAtTime(0.028 - idx * 0.004, t + delay + 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + delay + 1.15);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(t + delay);
-      osc.stop(t + delay + 0.62);
+      osc.stop(t + delay + 1.2);
     });
   }
 

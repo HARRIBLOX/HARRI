@@ -242,16 +242,17 @@ export default function DiscordLanyard({ visible, hideOnMobile = false }: Discor
     ? spotify?.album_art_url ?? (richActivity ? resolveActivityIcon(richActivity) : null)
     : null;
 
-  const spotifyProgress = spotify
-    ? Math.max(
-        0,
-        Math.min(
-          1,
-          (nowMs - spotify.timestamps.start) /
-            Math.max(1, spotify.timestamps.end - spotify.timestamps.start)
+  const spotifyProgress =
+    spotify?.timestamps?.start != null && spotify?.timestamps?.end != null
+      ? Math.max(
+          0,
+          Math.min(
+            1,
+            (nowMs - spotify.timestamps.start) /
+              Math.max(1, spotify.timestamps.end - spotify.timestamps.start)
+          )
         )
-      )
-    : 0;
+      : 0;
 
   const handleCopyUsername = () => {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {

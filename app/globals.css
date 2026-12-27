@@ -44,6 +44,34 @@
     rgba(10, 2, 4, 0.24) 48%,
     rgba(7, 3, 4, 0.78) 100%
   );
+  --term-bg-top: rgba(44, 10, 14, 0.56);
+  --term-bg-mid: rgba(14, 4, 6, 0.80);
+  --term-bg-bot: rgba(8, 2, 4, 0.88);
+  --term-border: rgba(255, 71, 87, 0.30);
+  --term-border-soft: rgba(255, 71, 87, 0.20);
+  --term-border-strong: rgba(255, 110, 122, 0.58);
+  --term-tint: rgba(255, 71, 87, 0.10);
+  --term-tint-hover: rgba(255, 71, 87, 0.22);
+  --term-glow: rgba(225, 29, 46, 0.34);
+  --term-ink: #ff9ea6;
+  --term-ink-glow: rgba(255, 71, 87, 0.52);
+  --term-ink-glow-soft: rgba(225, 29, 46, 0.24);
+  --term-ink-accent: #ffe6e8;
+  --term-ink-accent-glow: rgba(255, 107, 120, 0.58);
+  --term-ink-muted: #c29ca2;
+  --term-ink-warn: #fbbf24;
+  --term-warn-glow: rgba(251, 191, 36, 0.58);
+  --term-warn-glow-soft: rgba(245, 158, 11, 0.26);
+  --term-warn-border: rgba(251, 191, 36, 0.38);
+  --term-warn-bg: rgba(48, 26, 4, 0.48);
+  --term-cursor: #ff4757;
+  --term-placeholder: #8a646b;
+  --term-vhs-a: rgba(255, 158, 166, 0.055);
+  --term-vhs-b: rgba(225, 29, 46, 0.045);
+  --term-scroll: rgba(255, 71, 87, 0.34);
+  --term-sheen: rgba(255, 71, 87, 0.045);
+  --term-inset-top: rgba(255, 232, 235, 0.26);
+  --term-inset-bot: rgba(225, 29, 46, 0.20);
 }
 
 [data-theme="rei"] {
@@ -82,6 +110,34 @@
     rgba(3, 10, 26, 0.32) 48%,
     rgba(3, 7, 17, 0.80) 100%
   );
+  --term-bg-top: rgba(12, 32, 60, 0.56);
+  --term-bg-mid: rgba(4, 12, 28, 0.80);
+  --term-bg-bot: rgba(2, 7, 17, 0.88);
+  --term-border: rgba(125, 211, 252, 0.28);
+  --term-border-soft: rgba(125, 211, 252, 0.18);
+  --term-border-strong: rgba(125, 211, 252, 0.58);
+  --term-tint: rgba(56, 189, 248, 0.10);
+  --term-tint-hover: rgba(56, 189, 248, 0.22);
+  --term-glow: rgba(56, 189, 248, 0.32);
+  --term-ink: #93ddfd;
+  --term-ink-glow: rgba(56, 189, 248, 0.50);
+  --term-ink-glow-soft: rgba(14, 165, 233, 0.22);
+  --term-ink-accent: #e0f2fe;
+  --term-ink-accent-glow: rgba(125, 211, 252, 0.58);
+  --term-ink-muted: #8ea8c2;
+  --term-ink-warn: #fb7185;
+  --term-warn-glow: rgba(251, 113, 133, 0.60);
+  --term-warn-glow-soft: rgba(225, 29, 46, 0.28);
+  --term-warn-border: rgba(251, 113, 133, 0.40);
+  --term-warn-bg: rgba(42, 6, 12, 0.48);
+  --term-cursor: #7dd3fc;
+  --term-placeholder: #5c7791;
+  --term-vhs-a: rgba(186, 230, 253, 0.055);
+  --term-vhs-b: rgba(56, 189, 248, 0.045);
+  --term-scroll: rgba(125, 211, 252, 0.34);
+  --term-sheen: rgba(56, 189, 248, 0.045);
+  --term-inset-top: rgba(224, 242, 254, 0.28);
+  --term-inset-bot: rgba(56, 189, 248, 0.18);
 }
 
 html,
@@ -281,27 +337,32 @@ body {
    EDGE-TRIGGERED JAPANESE "BERSERK" (暴走) VIOLET GLITCH OVERLAY
    ============================================================ */
 .berserk-overlay {
+  --berserk: 0;
   position: fixed;
   inset: 0;
   z-index: 60;
   pointer-events: none;
+  visibility: hidden;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  opacity: var(--berserk);
   background:
-    radial-gradient(ellipse at center, rgba(40, 6, 78, 0.16) 0%, rgba(18, 4, 38, 0.56) 72%, rgba(92, 22, 198, 0.42) 100%);
-  box-shadow: inset 0 0 120px rgba(168, 85, 247, 0.52);
+    radial-gradient(ellipse at center, rgba(40, 6, 78, 0.16) 0%, rgba(18, 4, 38, 0.58) 72%, rgba(92, 22, 198, 0.46) 100%);
+  box-shadow: inset 0 0 calc(40px + var(--berserk) * 90px) rgba(168, 85, 247, 0.55);
+  will-change: opacity, visibility;
 }
 
 .berserk-scanlines {
   position: absolute;
   inset: 0;
+  opacity: calc(0.25 + var(--berserk) * 0.75);
   background: repeating-linear-gradient(
     0deg,
-    rgba(192, 132, 252, 0.08) 0px,
-    rgba(192, 132, 252, 0.08) 1px,
+    rgba(192, 132, 252, 0.09) 0px,
+    rgba(192, 132, 252, 0.09) 1px,
     transparent 1px,
     transparent 4px
   );
@@ -315,11 +376,13 @@ body {
   color: #e9d5ff;
   line-height: 0.92;
   letter-spacing: 0.14em;
+  opacity: calc(var(--berserk) * 1.12);
+  transform-origin: center;
   text-shadow:
-    0 0 28px rgba(168, 85, 247, 0.92),
-    0 0 70px rgba(139, 92, 246, 0.65),
-    -4px 0 0 rgba(192, 132, 252, 0.85),
-    4px 0 0 rgba(76, 29, 149, 0.95);
+    0 0 calc(8px + var(--berserk) * 24px) rgba(168, 85, 247, 0.92),
+    0 0 calc(18px + var(--berserk) * 58px) rgba(139, 92, 246, 0.65),
+    calc(var(--berserk) * -4px) 0 0 rgba(192, 132, 252, 0.85),
+    calc(var(--berserk) * 4px) 0 0 rgba(76, 29, 149, 0.95);
   animation: berserkJitter 0.18s steps(2, end) infinite;
 }
 
@@ -329,6 +392,7 @@ body {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  opacity: calc(var(--berserk) * 0.95);
 }
 
 .berserk-glitch-text::before {
@@ -348,9 +412,10 @@ body {
 .berserk-katakana {
   font-family: var(--font-jp);
   font-weight: 700;
-  letter-spacing: 0.42em;
+  letter-spacing: calc(0.28em + var(--berserk) * 0.16em);
   color: #d8b4fe;
-  text-shadow: 0 0 18px rgba(168, 85, 247, 0.85);
+  opacity: calc(var(--berserk) * 1.05);
+  text-shadow: 0 0 calc(6px + var(--berserk) * 14px) rgba(168, 85, 247, 0.85);
   animation: berserkJitter 0.26s steps(2, end) infinite reverse;
 }
 
@@ -404,21 +469,25 @@ body {
   position: relative;
   background: linear-gradient(
     158deg,
-    rgba(22, 34, 29, 0.56) 0%,
-    rgba(5, 10, 8, 0.78) 42%,
-    rgba(3, 6, 5, 0.84) 100%
+    var(--term-bg-top) 0%,
+    var(--term-bg-mid) 42%,
+    var(--term-bg-bot) 100%
   );
   backdrop-filter: blur(12px) saturate(135%);
   -webkit-backdrop-filter: blur(12px) saturate(135%);
-  border: 1px solid rgba(110, 231, 160, 0.24);
+  border: 1px solid var(--term-border);
   border-radius: 20px;
   box-shadow:
     0 28px 80px -18px rgba(0, 0, 0, 0.88),
-    0 0 36px -14px rgba(52, 211, 130, 0.28),
-    inset 0 1px 0 rgba(235, 255, 242, 0.28),
-    inset 0 -1px 0 rgba(225, 29, 46, 0.16);
+    0 0 38px -12px var(--term-glow),
+    inset 0 1px 0 var(--term-inset-top),
+    inset 0 -1px 0 var(--term-inset-bot);
   overflow: hidden;
   transform: translateZ(0);
+  transition:
+    background 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 280ms ease,
+    box-shadow 360ms ease;
 }
 
 /* Soft diagonal acrylic glass refraction sheen */
@@ -433,7 +502,7 @@ body {
     rgba(255, 255, 255, 0.08) 0%,
     rgba(255, 255, 255, 0.015) 26%,
     transparent 48%,
-    rgba(110, 231, 160, 0.03) 100%
+    var(--term-sheen) 100%
   );
 }
 
@@ -450,7 +519,7 @@ body {
     transparent 1px,
     transparent 3px
   );
-  opacity: 0.48;
+  opacity: 0.46;
 }
 
 /* Gentle old-school VHS horizontal tracking shimmer bar */
@@ -464,37 +533,37 @@ body {
   background: linear-gradient(
     180deg,
     transparent 0%,
-    rgba(167, 243, 208, 0.045) 45%,
+    var(--term-vhs-a) 45%,
     rgba(255, 255, 255, 0.065) 50%,
-    rgba(225, 29, 46, 0.03) 55%,
+    var(--term-vhs-b) 55%,
     transparent 100%
   );
   animation: nervVhsSweep 7.5s linear infinite;
 }
 
 .nerv-phosphor {
-  color: #86efac;
+  color: var(--term-ink);
   text-shadow:
-    0 0 6px rgba(74, 222, 128, 0.48),
-    0 0 14px rgba(34, 197, 94, 0.20);
+    0 0 6px var(--term-ink-glow),
+    0 0 14px var(--term-ink-glow-soft);
 }
 
 .nerv-phosphor-warn {
-  color: #fb7185;
+  color: var(--term-ink-warn);
   text-shadow:
-    0 0 7px rgba(225, 29, 46, 0.62),
-    0 0 16px rgba(225, 29, 46, 0.28);
+    0 0 7px var(--term-warn-glow),
+    0 0 16px var(--term-warn-glow-soft);
 }
 
 .nerv-phosphor-muted {
-  color: #8ca1ad;
+  color: var(--term-ink-muted);
 }
 
 .nerv-phosphor-accent {
-  color: #d1fae5;
+  color: var(--term-ink-accent);
   text-shadow:
-    0 0 9px rgba(110, 231, 183, 0.58),
-    0 0 18px rgba(16, 185, 129, 0.28);
+    0 0 9px var(--term-ink-accent-glow),
+    0 0 18px var(--term-ink-glow-soft);
 }
 
 .nerv-cursor-blink {
@@ -508,7 +577,7 @@ body {
   background: transparent;
 }
 .nerv-scroll::-webkit-scrollbar-thumb {
-  background: rgba(110, 231, 160, 0.28);
+  background: var(--term-scroll);
   border-radius: 9999px;
 }
 

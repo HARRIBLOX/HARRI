@@ -1,11 +1,18 @@
 import { fetchPublicGithubRepos, fetchSpaceSnapshot, fetchWeatherReport } from './apis';
 import { VFS, resolveVfsPath } from './filesystem';
-import type { CommandActions, TerminalBlock, TerminalTone } from './types';
+import { detectSystemInfo, type DetectedSystemInfo } from './sysinfo';
+import type { CommandActions, FastfetchPayload, TerminalBlock, TerminalTone } from './types';
 
 export const KNOWN_COMMANDS = [
   'help',
   'fastfetch',
   'neofetch',
+  'sysinfo',
+  'gpuinfo',
+  'cpuinfo',
+  'meminfo',
+  'screenfetch',
+  'browser',
   'time',
   'date',
   'whoami',
@@ -72,6 +79,63 @@ function linesBlock(lines: Array<{ text: string; tone?: TerminalTone }>): Termin
   return { id: nextBlockId(), kind: 'lines', lines };
 }
 
+function fastfetchBlock(payload: FastfetchPayload, id?: string): TerminalBlock {
+  return { id: id ?? nextBlockId(), kind: 'fastfetch', payload };
+}
+
+const COMPACT_EMBLEM = [
+  '    /\\    ',
+  '   /  \\   ',
+  '  /\\   \\  ',
+  ' /  ,,  \\ ',
+  '/  |  |  \\',
+  '/_-\'  \'-_\\',
+];
+
+function formatDisplayRes(info: DetectedSystemInfo): string {
+  const { screenWidth, screenHeight } = info.display;
+  if (screenWidth === null || screenHeight === null) return 'Unsupported';
+  return `${screenWidth}x${screenHeight}`;
+}
+
+function formatDpr(info: DetectedSystemInfo): string {
+  return info.display.dpr !== null ? info.display.dpr.toFixed(1) : 'Unsupported';
+}
+
+function formatCapsSummary(info: DetectedSystemInfo): string {
+  const gl = info.gpu.webglSupported ? info.gpu.webglVersion : 'No WebGL';
+  const gpu = info.gpu.webgpuSupported ? 'WebGPU' : 'No WebGPU';
+  return `${gl} · ${gpu}`;
+}
+
+function valueTone(value: string): TerminalTone {
+  if (value === 'Restricted by browser' || value === 'Unsupported' || value === 'Offline') {
+    return 'muted';
+  }
+  return 'default';
+}
+
+async function runDiagnosticCommand(
+  actions: CommandActions,
+  builder: (info: DetectedSystemInfo) => FastfetchPayload
+): Promise<void> {
+  const loadId = nextBlockId();
+  actions.appendBlock({
+    id: loadId,
+    kind: 'lines',
+    lines: [{ text: 'Probing browser-accessible hardware...', tone: 'muted' }],
+  });
+  try {
+    const info = await detectSystemInfo();
+    actions.replaceBlock(loadId, fastfetchBlock(builder(info), loadId));
+  } catch {
+    actions.replaceBlock(
+      loadId,
+      linesBlock([{ text: 'Diagnostic probe failed safely. Try again.', tone: 'warn' }])
+    );
+  }
+}
+
 export interface ExecutionContext {
   cwd: string;
   setCwd: (next: string) => void;
@@ -96,10 +160,18 @@ export async function executeTerminalCommand(rawInput: string, ctx: ExecutionCon
         linesBlock([
           { text: 'NERV OS // FIELD TERMINAL MANUAL', tone: 'accent' },
           { text: '──────────────────────────────────────────', tone: 'muted' },
-          { text: '  fastfetch      UNIT 01 Arch Linux & specs', tone: 'green' },
-          { text: '  neofetch       Compact identity card', tone: 'green' },
+          { text: '  System Diagnostics (local browser only)', tone: 'muted' },
+          { text: '  fastfetch      Full system information', tone: 'green' },
+          { text: '  neofetch       Compact system summary', tone: 'green' },
+          { text: '  sysinfo        Detailed browser & device info', tone: 'green' },
+          { text: '  gpuinfo        WebGL & WebGPU capabilities', tone: 'green' },
+          { text: '  cpuinfo        CPU concurrency & hints', tone: 'green' },
+          { text: '  meminfo        Approximate device memory', tone: 'green' },
+          { text: '  screenfetch    Display, DPR, gamut & touch', tone: 'green' },
+          { text: '  browser        Browser, engine & API flags', tone: 'green' },
+          { text: '──────────────────────────────────────────', tone: 'muted' },
           { text: '  time / date    Local clock & calendar', tone: 'green' },
-          { text: '  whoami / uname Session & NERV OS info', tone: 'green' },
+          { text: '  whoami / uname Session & environment info', tone: 'green' },
           { text: '  ls / cd / pwd  Browse virtual archive dirs', tone: 'green' },
           { text: '  cat <file>     Read about.txt, hardware.txt...', tone: 'green' },
           { text: '  projects       Portfolio project directory', tone: 'green' },
@@ -119,32 +191,206 @@ export async function executeTerminalCommand(rawInput: string, ctx: ExecutionCon
     }
 
     case 'fastfetch': {
-      actions.appendBlock(
-        linesBlock([
-          { text: '         /\\          operator@unit01', tone: 'accent' },
-          { text: '        /  \\         ───────────────────────', tone: 'muted' },
-          { text: '       /\\   \\        OS:      Arch Linux (NERV env)', tone: 'ascii' },
-          { text: '      /      \\       Host:    UNIT 01 (Gigabyte H110M-H)', tone: 'ascii' },
-          { text: '     /   ,,   \\      CPU:     Intel Core i5-6500TE', tone: 'ascii' },
-          { text: '    /   |  |  -\\     GPU:     AMD Radeon RX 550', tone: 'ascii' },
-          { text: '   /_-\'\'    \'\'-_\\    Memory:  8GB RAM', tone: 'ascii' },
-          { text: '                     Storage: 500GB SSD', tone: 'ascii' },
-          { text: '  [ NERV // 01 ]     Shell:   field-term (1999)', tone: 'warn' },
-        ])
-      );
+      await runDiagnosticCommand(actions, (info) => ({
+        header: 'harri@portfolio',
+        art: COMPACT_EMBLEM,
+        swatches: true,
+        animate: true,
+        rows: [
+          { label: 'OS', value: info.osDetail, tone: 'green' },
+          { label: 'Browser', value: info.browserDisplay, tone: 'green' },
+          { label: 'Engine', value: info.engine, tone: valueTone(info.engine) },
+          { label: 'CPU', value: info.cpuCoresLabel, tone: valueTone(info.cpuCoresLabel) },
+          { label: 'GPU', value: info.gpu.summary, tone: valueTone(info.gpu.summary) },
+          { label: 'Memory', value: info.memoryLabel, tone: valueTone(info.memoryLabel) },
+          { label: 'Display', value: formatDisplayRes(info), tone: valueTone(formatDisplayRes(info)) },
+          { label: 'DPR', value: formatDpr(info), tone: valueTone(formatDpr(info)) },
+          { label: 'Timezone', value: info.display.timezone, tone: 'default' },
+          { label: 'Locale', value: info.display.language, tone: 'default' },
+          { label: 'Network', value: info.display.online ? 'Online' : 'Offline', tone: info.display.online ? 'green' : 'warn' },
+          { label: 'Touch', value: info.display.touchSupport, tone: 'default' },
+          { label: 'Graphics', value: formatCapsSummary(info), tone: 'default' },
+        ],
+        footer: '[ SYSTEM INFORMATION COLLECTED ]',
+      }));
       return;
     }
 
     case 'neofetch': {
-      actions.appendBlock(
-        linesBlock([
-          { text: ' ┌─ NERV OS ──────────┐', tone: 'warn' },
-          { text: ' │  UNIT 01 · ARCH    │  HARRI — Digital Archive', tone: 'accent' },
-          { text: ' │  i5-6500TE · RX550 │  Env: Arch / BlackArch / i3', tone: 'green' },
-          { text: ' │  8GB · 500GB SSD   │  Board: Gigabyte H110M-H', tone: 'muted' },
-          { text: ' └────────────────────┘', tone: 'warn' },
-        ])
-      );
+      await runDiagnosticCommand(actions, (info) => ({
+        header: 'harri@portfolio',
+        subtitle: 'compact system summary',
+        swatches: true,
+        animate: true,
+        rows: [
+          { label: 'OS', value: info.osName, tone: 'green' },
+          { label: 'Browser', value: info.browserDisplay, tone: 'green' },
+          { label: 'Engine', value: info.engine, tone: valueTone(info.engine) },
+          { label: 'CPU', value: info.cpuCoresLabel, tone: valueTone(info.cpuCoresLabel) },
+          { label: 'GPU', value: info.gpu.summary, tone: valueTone(info.gpu.summary) },
+          { label: 'Memory', value: info.memoryLabel, tone: valueTone(info.memoryLabel) },
+          { label: 'Display', value: `${formatDisplayRes(info)} @ ${formatDpr(info)}x`, tone: 'default' },
+        ],
+      }));
+      return;
+    }
+
+    case 'sysinfo': {
+      await runDiagnosticCommand(actions, (info) => {
+        const d = info.display;
+        const avail =
+          d.availWidth !== null && d.availHeight !== null ? `${d.availWidth}x${d.availHeight}` : 'Unsupported';
+        const viewport =
+          d.viewportWidth !== null && d.viewportHeight !== null
+            ? `${d.viewportWidth}x${d.viewportHeight}`
+            : 'Unsupported';
+        return {
+          header: 'sysinfo // detailed browser & device report',
+          subtitle: 'Client-side only · Nothing transmitted',
+          animate: true,
+          rows: [
+            { label: 'OS', value: info.osDetail, tone: 'green' },
+            { label: 'OS Source', value: info.osSource, tone: 'muted' },
+            { label: 'Platform', value: info.platformRaw, tone: valueTone(info.platformRaw) },
+            { label: 'Arch', value: info.architecture, tone: valueTone(info.architecture) },
+            { label: 'Bitness', value: info.bitness, tone: valueTone(info.bitness) },
+            { label: 'Device', value: info.isMobile ? 'Mobile / Tablet' : 'Desktop / Laptop', tone: 'default' },
+            { label: 'Browser', value: info.browserDisplay, tone: 'green' },
+            { label: 'Engine', value: info.engine, tone: valueTone(info.engine) },
+            { label: 'CPU Cores', value: info.cpuCoresLabel, tone: valueTone(info.cpuCoresLabel) },
+            { label: 'CPU Model', value: info.cpuModel, tone: 'muted' },
+            { label: 'GPU', value: info.gpu.summary, tone: valueTone(info.gpu.summary) },
+            { label: 'Memory', value: info.memoryLabel, tone: valueTone(info.memoryLabel) },
+            { label: 'Screen', value: formatDisplayRes(info), tone: 'default' },
+            { label: 'Available', value: avail, tone: 'default' },
+            { label: 'Viewport', value: viewport, tone: 'default' },
+            { label: 'DPR', value: formatDpr(info), tone: 'default' },
+            { label: 'Color', value: d.colorDepth !== null ? `${d.colorDepth}-bit · ${d.colorGamut}` : 'Unsupported', tone: 'default' },
+            { label: 'Orient', value: d.orientation, tone: 'default' },
+            { label: 'Touch', value: d.touchSupport, tone: 'default' },
+            { label: 'Languages', value: d.languages, tone: 'default' },
+            { label: 'Timezone', value: d.timezone, tone: 'default' },
+            { label: 'Network', value: d.online ? 'Online' : 'Offline', tone: d.online ? 'green' : 'warn' },
+            { label: 'Graphics', value: formatCapsSummary(info), tone: 'default' },
+          ],
+          footer: '[ PRIVACY: LOCAL DIAGNOSTIC ONLY — NO DATA SENT ]',
+        };
+      });
+      return;
+    }
+
+    case 'gpuinfo': {
+      await runDiagnosticCommand(actions, (info) => {
+        const g = info.gpu;
+        return {
+          header: 'gpuinfo // graphics capabilities',
+          subtitle: 'WebGL & async WebGPU adapter probe',
+          animate: true,
+          rows: [
+            { label: 'Summary', value: g.summary, tone: valueTone(g.summary) },
+            { label: 'WebGL', value: g.webglVersion, tone: g.webglSupported ? 'green' : 'muted' },
+            { label: 'Vendor', value: g.webglVendor, tone: valueTone(g.webglVendor) },
+            { label: 'Renderer', value: g.webglRenderer, tone: valueTone(g.webglRenderer) },
+            { label: 'Masked', value: g.webglMasked ? 'Yes (privacy restriction)' : g.webglSupported ? 'No' : 'N/A', tone: 'muted' },
+            { label: 'Max Tex', value: g.maxTextureSize, tone: 'default' },
+            { label: 'Viewport', value: g.maxViewport, tone: 'default' },
+            { label: 'GLSL', value: g.shadingLanguage, tone: 'muted' },
+            { label: 'WebGPU', value: g.webgpuStatus, tone: g.webgpuSupported ? 'green' : 'muted' },
+            { label: 'WGPU Vnd', value: g.webgpuVendor, tone: valueTone(g.webgpuVendor) },
+            { label: 'WGPU Arch', value: g.webgpuArchitecture, tone: valueTone(g.webgpuArchitecture) },
+            { label: 'WGPU Desc', value: g.webgpuDescription, tone: valueTone(g.webgpuDescription) },
+            { label: 'Max Buf', value: g.webgpuMaxBuffer, tone: 'default' },
+          ],
+          footer: g.webglMasked ? '[ GPU DETAILS PARTIALLY RESTRICTED BY BROWSER ]' : '[ GPU PROBE COMPLETE ]',
+        };
+      });
+      return;
+    }
+
+    case 'cpuinfo': {
+      await runDiagnosticCommand(actions, (info) => ({
+        header: 'cpuinfo // processor diagnostics',
+        subtitle: 'Browser-exposed concurrency & architecture hints',
+        animate: true,
+        rows: [
+          { label: 'Logical', value: info.cpuCoresLabel, tone: info.cpuCores ? 'green' : 'muted' },
+          { label: 'Model', value: info.cpuModel, tone: 'muted' },
+          { label: 'Arch', value: info.architecture, tone: valueTone(info.architecture) },
+          { label: 'Bitness', value: info.bitness, tone: valueTone(info.bitness) },
+          { label: 'Source', value: info.clientHintsSupported ? 'hardwareConcurrency + UA-CH' : 'hardwareConcurrency', tone: 'muted' },
+        ],
+        footer: '[ EXACT CPU MODEL NAMES ARE RESTRICTED BY BROWSERS ]',
+      }));
+      return;
+    }
+
+    case 'meminfo': {
+      await runDiagnosticCommand(actions, (info) => ({
+        header: 'meminfo // approximate device memory',
+        subtitle: 'Reported via navigator.deviceMemory',
+        animate: true,
+        rows: [
+          { label: 'Estimate', value: info.memoryLabel, tone: info.memoryGb !== null ? 'green' : 'muted' },
+          { label: 'API', value: info.deviceMemorySupported ? 'Supported' : 'Unsupported', tone: info.deviceMemorySupported ? 'green' : 'muted' },
+          { label: 'Note', value: info.memoryNote, tone: 'muted' },
+        ],
+        footer: '[ NEVER EXACT INSTALLED RAM — PRIVACY BUCKET ONLY ]',
+      }));
+      return;
+    }
+
+    case 'screenfetch': {
+      await runDiagnosticCommand(actions, (info) => {
+        const d = info.display;
+        const avail =
+          d.availWidth !== null && d.availHeight !== null ? `${d.availWidth}x${d.availHeight} px` : 'Unsupported';
+        const viewport =
+          d.viewportWidth !== null && d.viewportHeight !== null
+            ? `${d.viewportWidth}x${d.viewportHeight} px`
+            : 'Unsupported';
+        const physEst =
+          d.screenWidth !== null && d.screenHeight !== null && d.dpr !== null
+            ? `~${Math.round(d.screenWidth * d.dpr)}x${Math.round(d.screenHeight * d.dpr)} px`
+            : 'Unsupported';
+        return {
+          header: 'screenfetch // display diagnostics',
+          subtitle: 'Live viewport, scale & color capabilities',
+          animate: true,
+          rows: [
+            { label: 'Screen', value: `${formatDisplayRes(info)} px (CSS)`, tone: 'green' },
+            { label: 'Physical', value: `${physEst} (scaled est.)`, tone: 'default' },
+            { label: 'Available', value: avail, tone: 'default' },
+            { label: 'Viewport', value: viewport, tone: 'default' },
+            { label: 'DPR', value: formatDpr(info), tone: 'green' },
+            { label: 'Depth', value: d.colorDepth !== null ? `${d.colorDepth}-bit` : 'Unsupported', tone: 'default' },
+            { label: 'Gamut', value: `${d.colorGamut} · ${d.hdrSupport}`, tone: 'default' },
+            { label: 'Orient', value: d.orientation, tone: 'default' },
+            { label: 'Touch', value: d.touchSupport, tone: 'default' },
+          ],
+        };
+      });
+      return;
+    }
+
+    case 'browser': {
+      await runDiagnosticCommand(actions, (info) => ({
+        header: 'browser // runtime & api flags',
+        subtitle: 'Detected without external calls',
+        animate: true,
+        rows: [
+          { label: 'Browser', value: info.browserDisplay, tone: 'green' },
+          { label: 'Engine', value: info.engine, tone: valueTone(info.engine) },
+          { label: 'OS', value: info.osDetail, tone: 'default' },
+          { label: 'UA-CH', value: info.clientHintsSupported ? 'Supported' : 'Unsupported (UA fallback)', tone: info.clientHintsSupported ? 'green' : 'muted' },
+          { label: 'WebGL', value: info.gpu.webglVersion, tone: info.gpu.webglSupported ? 'green' : 'muted' },
+          { label: 'WebGPU', value: info.gpu.webgpuSupported ? info.gpu.webgpuStatus : 'Unsupported', tone: info.gpu.webgpuSupported ? 'green' : 'muted' },
+          { label: 'DevMem', value: info.deviceMemorySupported ? 'Supported' : 'Unsupported', tone: info.deviceMemorySupported ? 'green' : 'muted' },
+          { label: 'Locale', value: info.display.languages, tone: 'default' },
+          { label: 'Timezone', value: info.display.timezone, tone: 'default' },
+          { label: 'Status', value: info.display.online ? 'Online' : 'Offline', tone: info.display.online ? 'green' : 'warn' },
+          { label: 'UA', value: info.userAgentCompact, tone: 'muted' },
+        ],
+      }));
       return;
     }
 
@@ -250,18 +496,19 @@ export async function executeTerminalCommand(rawInput: string, ctx: ExecutionCon
         actions.appendBlock(linesBlock([{ text: 'Usage: cat <filename>  (e.g. cat about.txt)', tone: 'warn' }]));
         return;
       }
-      if (args[0] === '.nerv_rc') {
+      const target = resolveVfsPath(cwd, args[0]);
+      if (target === '/.nerv_rc') {
         actions.appendBlock(
           linesBlock([
             { text: '# Old workstation profile', tone: 'muted' },
-            { text: 'CRT_PHOSPHOR=green', tone: 'green' },
+            { text: 'CRT_PHOSPHOR=theme', tone: 'green' },
             { text: 'TAPE_DECK=conzept_7', tone: 'green' },
             { text: 'MOTTO="God is in his heaven, all is right with the world."', tone: 'accent' },
           ])
         );
         return;
       }
-      if (args[0] === '.odin_seed') {
+      if (target === '/.odin_seed') {
         actions.appendBlock(
           linesBlock([
             { text: 'O.D.I.N. // Not awake yet.', tone: 'accent' },
@@ -270,7 +517,6 @@ export async function executeTerminalCommand(rawInput: string, ctx: ExecutionCon
         );
         return;
       }
-      const target = resolveVfsPath(cwd, args[0]);
       const entry = VFS[target];
       if (!entry) {
         actions.appendBlock(linesBlock([{ text: `cat: ${args[0]}: No such file`, tone: 'warn' }]));
@@ -469,10 +715,11 @@ export async function executeTerminalCommand(rawInput: string, ctx: ExecutionCon
         actions.appendBlock(linesBlock([{ text: 'No commands recorded yet.', tone: 'muted' }]));
         return;
       }
+      const offset = Math.max(0, hist.length - 20);
       actions.appendBlock(
         linesBlock(
           hist.slice(-20).map((item, idx) => ({
-            text: `  ${String(idx + 1).padStart(2, ' ')}  ${item}`,
+            text: `  ${String(offset + idx + 1).padStart(2, ' ')}  ${item}`,
             tone: 'green',
           }))
         )

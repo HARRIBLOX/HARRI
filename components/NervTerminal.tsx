@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Cloud,
@@ -33,6 +33,7 @@ import { getAutocompleteMatches } from '@/lib/terminal/filesystem';
 import { createInitialSyslog, generateNextSyslogEntry } from '@/lib/terminal/syslog';
 import type {
   CommandActions,
+  FastfetchPayload,
   SyslogEntry,
   TerminalBlock,
   TerminalTone,
@@ -40,6 +41,7 @@ import type {
 
 interface NervTerminalProps {
   open: boolean;
+  anchorRef?: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
   onOpenDisc: (discId: string) => void;
   isPlaying: boolean;
@@ -78,10 +80,10 @@ function createBootBlocks(): TerminalBlock[] {
 }
 
 function WeatherGlyph({ code, isDay }: { code: number; isDay: boolean }) {
-  const cls = 'h-5 w-5 text-[#86efac] shrink-0';
+  const cls = 'h-5 w-5 text-[var(--term-ink)] shrink-0';
   if (code === 0) return <Sun className={cls} aria-hidden="true" />;
   if (code === 1 || code === 2) return isDay ? <CloudSun className={cls} aria-hidden="true" /> : <Cloud className={cls} aria-hidden="true" />;
-  if (code >= 95) return <CloudLightning className="h-5 w-5 text-[#fb7185] shrink-0" aria-hidden="true" />;
+  if (code >= 95) return <CloudLightning className="h-5 w-5 text-[var(--term-ink-warn)] shrink-0" aria-hidden="true" />;
   if (code >= 71 && code <= 77) return <CloudSnow className={cls} aria-hidden="true" />;
   if (code >= 51) return <CloudRain className={cls} aria-hidden="true" />;
   return <Cloud className={cls} aria-hidden="true" />;
@@ -103,8 +105,157 @@ function toneClass(tone?: TerminalTone): string {
   }
 }
 
+function FastfetchBlockView({
+  payload,
+  onProgress,
+}: {
+  payload: FastfetchPayload;
+  onProgress?: () => void;
+}) {
+  const totalChars = payload.rows.reduce((sum, r) => sum + r.value.length, 0);
+  const [revealed, setRevealed] = useState<number>(() => {
+    if (!payload.animate) return totalChars;
+    if (typeof window !== 'undefined') {
+      try {
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          return totalChars;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return 0;
+  });
+
+  useEffect(() => {
+    if (revealed >= totalChars) return;
+    // Fast, crisp character-by-character stream (~450ms total)
+    const step = Math.max(2, Math.ceil(totalChars / 32));
+    const id = window.setTimeout(() => {
+      setRevealed((prev) => Math.min(totalChars, prev + step));
+      onProgress?.();
+    }, 16);
+    return () => window.clearTimeout(id);
+  }, [revealed, totalChars, onProgress]);
+
+  const maxLabelLen = payload.rows.reduce((m, r) => Math.max(m, r.label.length), 6);
+  const isDone = revealed >= totalChars;
+
+  const rowRanges = payload.rows.map((row, idx) => {
+    const start = payload.rows.slice(0, idx).reduce((sum, r) => sum + r.value.length, 0);
+    return { row, start, end: start + row.value.length };
+  });
+
+  return (
+    <div className="my-1 rounded-xl border border-[var(--term-border-soft)] bg-black/40 p-3 font-mono text-[10.5px] leading-[1.5] overflow-hidden">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:gap-3.5">
+        {payload.art && payload.art.length > 0 && (
+          <pre
+            aria-hidden="true"
+            className="hidden sm:block shrink-0 nerv-phosphor-accent text-[10px] leading-[1.35] select-none opacity-90 pt-0.5"
+          >
+            {payload.art.join('\n')}
+          </pre>
+        )}
+
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+            <span className="nerv-phosphor-accent font-semibold tracking-wide break-all">
+              {payload.header}
+            </span>
+            {payload.subtitle && (
+              <span className="text-[9.5px] nerv-phosphor-muted truncate">
+                {payload.subtitle}
+              </span>
+            )}
+          </div>
+          <div className="my-1 border-b border-[var(--term-border-soft)]" />
+
+          <div className="space-y-0.5">
+            {rowRanges.map(({ row, start, end }) => {
+              if (revealed <= start && !isDone) return null;
+              const shownCount = isDone
+                ? row.value.length
+                : Math.max(0, Math.min(row.value.length, revealed - start));
+              const shownText = row.value.slice(0, shownCount);
+              const showCaret = !isDone && revealed >= start && revealed < end;
+
+              return (
+                <div key={row.label} className="flex items-baseline gap-2 min-w-0">
+                  <span
+                    className="nerv-phosphor-accent shrink-0 select-none"
+                    style={{ width: `${Math.min(11, maxLabelLen + 1)}ch` }}
+                  >
+                    {row.label}
+                  </span>
+                  <span className={`${toneClass(row.tone)} min-w-0 flex-1 break-words`}>
+                    {shownText}
+                    {showCaret && (
+                      <span className="inline-block h-[10px] w-[5px] bg-[var(--term-cursor)] align-middle ml-0.5" />
+                    )}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          {payload.swatches && isDone && (
+            <div aria-hidden="true" className="mt-2 flex items-center gap-1.5">
+              {['var(--term-ink-muted)', 'var(--term-ink)', 'var(--term-ink-accent)', 'var(--term-cursor)', 'var(--term-ink-warn)'].map((color, idx) => (
+                <span
+                  key={idx}
+                  className="h-2.5 w-4 rounded-[3px] opacity-85"
+                  style={{ backgroundColor: color }}
+                />
+              ))}
+            </div>
+          )}
+
+          {payload.footer && isDone && (
+            <>
+              <div className="mt-2 mb-1 border-b border-[var(--term-border-soft)]" />
+              <p className="text-[9.5px] tracking-[0.08em] nerv-phosphor-muted break-words">
+                {payload.footer}
+              </p>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function computeAnchoredPos(anchorEl: HTMLElement | null): { x: number; y: number } {
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+  const panelW = Math.min(476, vw - 24);
+  const pad = 12;
+
+  if (!anchorEl) {
+    return {
+      x: Math.max(pad, Math.min(vw - panelW - pad, vw - panelW - 20)),
+      y: 62,
+    };
+  }
+
+  const rect = anchorEl.getBoundingClientRect();
+  const top = Math.max(52, Math.round(rect.bottom + 8));
+
+  if (vw < 640) {
+    return {
+      x: Math.round((vw - panelW) / 2),
+      y: top,
+    };
+  }
+
+  // Align cleanly near the Terminal button (centered-to-right clamped inside viewport)
+  const idealX = Math.round(rect.left - 36);
+  const x = Math.max(pad, Math.min(vw - panelW - pad, idealX));
+  return { x, y: top };
+}
+
 export default function NervTerminal({
   open,
+  anchorRef,
   onClose,
   onOpenDisc,
   isPlaying,
@@ -128,6 +279,7 @@ export default function NervTerminal({
 
   const inputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const draggedRef = useRef(false);
   const dragStateRef = useRef<{ active: boolean; ox: number; oy: number }>({
     active: false,
     ox: 0,
@@ -161,6 +313,35 @@ export default function NervTerminal({
     return () => window.clearInterval(id);
   }, [open]);
 
+  // Anchor terminal directly near the top-bar Terminal button whenever opened
+  useLayoutEffect(() => {
+    if (!open) return;
+    draggedRef.current = false;
+    setPos(computeAnchoredPos(anchorRef?.current ?? null));
+  }, [open, anchorRef]);
+
+  // Keep anchored near the button on viewport resize until the user drags it
+  useEffect(() => {
+    if (!open) return;
+    const handleResize = () => {
+      if (!draggedRef.current) {
+        setPos(computeAnchoredPos(anchorRef?.current ?? null));
+      } else {
+        setPos((prev) => {
+          if (!prev) return computeAnchoredPos(anchorRef?.current ?? null);
+          const maxX = Math.max(12, window.innerWidth - Math.min(476, window.innerWidth - 24) - 12);
+          const maxY = Math.max(52, window.innerHeight - 160);
+          return {
+            x: Math.max(12, Math.min(maxX, prev.x)),
+            y: Math.max(52, Math.min(maxY, prev.y)),
+          };
+        });
+      }
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, [open, anchorRef]);
+
   // Focus input when opened
   useEffect(() => {
     if (open) {
@@ -169,13 +350,18 @@ export default function NervTerminal({
     }
   }, [open]);
 
-  // Auto-scroll terminal buffer on new output
-  useEffect(() => {
+  // Auto-scroll terminal buffer only when user is already near the bottom
+  const scrollToBottom = useCallback((force = false) => {
     const el = scrollRef.current;
-    if (el) {
+    if (!el) return;
+    if (force || el.scrollHeight - el.scrollTop - el.clientHeight < 72) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [blocks, syslogEntries]);
+  }, []);
+
+  useEffect(() => {
+    scrollToBottom(true);
+  }, [blocks, syslogEntries, scrollToBottom]);
 
   // Simulated syslog follow stream (runs only when user enables `syslog -f` while open)
   useEffect(() => {
@@ -271,8 +457,8 @@ export default function NervTerminal({
       }
     } else if (e.key === 'Tab') {
       e.preventDefault();
-      const parts = input.split(' ');
-      if (parts.length <= 1) {
+      const parts = input.trimStart().split(/\s+/);
+      if (parts.length <= 1 && !/\s$/.test(input)) {
         const partial = parts[0].toLowerCase();
         const matches = KNOWN_COMMANDS.filter((c) => c.startsWith(partial));
         if (matches.length === 1) {
@@ -285,11 +471,12 @@ export default function NervTerminal({
           });
         }
       } else {
-        const last = parts[parts.length - 1];
+        const hasTrailingSpace = /\s$/.test(input);
+        const last = hasTrailingSpace ? '' : parts[parts.length - 1];
         const matches = getAutocompleteMatches(cwd, last);
         if (matches.length === 1) {
-          parts[parts.length - 1] = matches[0];
-          setInput(parts.join(' '));
+          const nextParts = hasTrailingSpace ? [...parts, matches[0]] : [...parts.slice(0, -1), matches[0]];
+          setInput(nextParts.join(' '));
         } else if (matches.length > 1) {
           appendBlock({
             id: nextBlockId(),
@@ -319,10 +506,11 @@ export default function NervTerminal({
 
   const handleHeaderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragStateRef.current.active) return;
-    const maxX = Math.max(12, window.innerWidth - 480);
-    const maxY = Math.max(56, window.innerHeight - 160);
+    draggedRef.current = true;
+    const maxX = Math.max(12, window.innerWidth - Math.min(476, window.innerWidth - 24) - 12);
+    const maxY = Math.max(52, window.innerHeight - 160);
     const x = Math.max(12, Math.min(maxX, e.clientX - dragStateRef.current.ox));
-    const y = Math.max(58, Math.min(maxY, e.clientY - dragStateRef.current.oy));
+    const y = Math.max(52, Math.min(maxY, e.clientY - dragStateRef.current.oy));
     setPos({ x, y });
   };
 
@@ -338,7 +526,7 @@ export default function NervTerminal({
   const renderAudioDeck = (key: string) => (
     <div
       key={key}
-      className="my-1.5 rounded-xl border border-[#86efac]/25 bg-black/45 p-3 font-mono text-[11px]"
+      className="my-1.5 rounded-xl border border-[var(--term-border)] bg-black/45 p-3 font-mono text-[11px]"
     >
       <div className="flex items-center justify-between gap-2">
         <span className="nerv-phosphor-accent tracking-wider">TAPE DECK · CONZEPT 7</span>
@@ -348,7 +536,7 @@ export default function NervTerminal({
         <button
           type="button"
           onClick={onTogglePlay}
-          className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-[#86efac]/30 bg-[#86efac]/10 px-2.5 nerv-phosphor hover:bg-[#86efac]/20 cursor-pointer"
+          className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-[var(--term-border)] bg-[var(--term-tint)] px-2.5 nerv-phosphor hover:bg-[var(--term-tint-hover)] cursor-pointer"
         >
           {isPlaying ? <Pause className="h-3.5 w-3.5" aria-hidden="true" /> : <Play className="h-3.5 w-3.5" aria-hidden="true" />}
           <span>{isPlaying ? 'Pause' : 'Play'}</span>
@@ -357,7 +545,7 @@ export default function NervTerminal({
           type="button"
           onClick={onToggleMute}
           aria-label={isMuted ? 'Unmute audio' : 'Mute audio'}
-          className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#86efac]/25 bg-white/5 nerv-phosphor hover:bg-[#86efac]/15 cursor-pointer"
+          className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--term-border-soft)] bg-white/5 nerv-phosphor hover:bg-[var(--term-tint)] cursor-pointer"
         >
           {isMuted ? <VolumeX className="h-3.5 w-3.5" aria-hidden="true" /> : <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />}
         </button>
@@ -368,7 +556,7 @@ export default function NervTerminal({
           value={Math.round(volume * 100)}
           onChange={(e) => onVolumeChange(Number(e.target.value) / 100)}
           aria-label="Music volume"
-          className="h-1 flex-1 accent-[#4ade80] cursor-pointer"
+          className="h-1 flex-1 accent-[var(--term-cursor)] cursor-pointer"
         />
         <span className="w-8 text-right tabular-nums nerv-phosphor-muted">
           {Math.round(volume * 100)}%
@@ -382,19 +570,20 @@ export default function NervTerminal({
       {open && (
         <motion.section
           key="nerv-field-terminal"
-          initial={{ opacity: 0, y: -14, scale: 0.96 }}
+          initial={{ opacity: 0, y: -10, scale: 0.96 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -10, scale: 0.96 }}
-          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          exit={{ opacity: 0, y: -8, scale: 0.96 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
           aria-label="NERV OS Field Terminal"
           onWheel={(e) => e.stopPropagation()}
           onKeyDown={(e) => e.stopPropagation()}
-          className="fixed z-45 w-[min(476px,calc(100vw-1.5rem))] max-h-[min(520px,calc(100svh-7rem))] flex flex-col nerv-terminal-shell"
-          style={
-            pos
+          className="fixed z-45 w-[min(476px,calc(100vw-1.5rem))] max-h-[min(520px,calc(100svh-6rem))] flex flex-col nerv-terminal-shell"
+          style={{
+            ...(pos
               ? { left: pos.x, top: pos.y }
-              : { right: '1.25rem', top: '4.4rem' }
-          }
+              : { right: '1.25rem', top: '3.95rem' }),
+            transformOrigin: 'top center',
+          }}
         >
           {/* Subtle CRT Scanlines & Slow VHS Tracking Shimmer */}
           <div aria-hidden="true" className="nerv-crt-scanlines" />
@@ -405,10 +594,11 @@ export default function NervTerminal({
             onPointerDown={handleHeaderPointerDown}
             onPointerMove={handleHeaderPointerMove}
             onPointerUp={handleHeaderPointerUp}
-            className="relative z-10 flex items-center justify-between gap-2 border-b border-[#86efac]/18 bg-black/35 px-3.5 py-2.5 select-none md:cursor-move"
+            onPointerCancel={handleHeaderPointerUp}
+            className="relative z-10 flex items-center justify-between gap-2 border-b border-[var(--term-border-soft)] bg-black/35 px-3.5 py-2.5 select-none md:cursor-move"
           >
             <div className="flex items-center gap-2 min-w-0">
-              <Terminal className="h-3.5 w-3.5 text-[#86efac] shrink-0" aria-hidden="true" />
+              <Terminal className="h-3.5 w-3.5 text-[var(--term-ink)] shrink-0" aria-hidden="true" />
               <span className="font-mono text-[11px] font-semibold tracking-[0.12em] nerv-phosphor-accent truncate">
                 NERV OS // FIELD TERMINAL
               </span>
@@ -421,7 +611,7 @@ export default function NervTerminal({
                 type="button"
                 onClick={onClose}
                 aria-label="Minimise terminal"
-                className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-white/15 bg-white/5 text-[#8ca1ad] hover:border-[#86efac]/45 hover:text-[#d1fae5] cursor-pointer"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-white/15 bg-white/5 text-[var(--term-ink-muted)] hover:border-[var(--term-border-strong)] hover:text-[var(--term-ink-accent)] cursor-pointer"
               >
                 <Minus className="h-3 w-3" aria-hidden="true" />
               </button>
@@ -429,7 +619,7 @@ export default function NervTerminal({
                 type="button"
                 onClick={onClose}
                 aria-label="Close terminal"
-                className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-white/15 bg-white/5 text-[#8ca1ad] hover:border-[#fb7185]/60 hover:text-[#fb7185] cursor-pointer"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-white/15 bg-white/5 text-[var(--term-ink-muted)] hover:border-[var(--term-warn-border)] hover:text-[var(--term-ink-warn)] cursor-pointer"
               >
                 <X className="h-3 w-3" aria-hidden="true" />
               </button>
@@ -440,7 +630,7 @@ export default function NervTerminal({
           <div
             ref={scrollRef}
             onClick={() => inputRef.current?.focus()}
-            className="nerv-scroll relative z-10 flex-1 min-h-[240px] max-h-[340px] overflow-y-auto overscroll-contain px-3.5 py-3 font-mono text-[11.5px] leading-[1.55] space-y-2"
+            className="nerv-scroll relative z-10 flex-1 min-h-0 max-h-[min(360px,calc(100svh-13.5rem))] overflow-y-auto overscroll-contain px-3.5 py-3 font-mono text-[11.5px] leading-[1.55] space-y-2"
           >
             {blocks.map((block) => {
               if (block.kind === 'command') {
@@ -464,12 +654,22 @@ export default function NervTerminal({
                 );
               }
 
+              if (block.kind === 'fastfetch') {
+                return (
+                  <FastfetchBlockView
+                    key={block.id}
+                    payload={block.payload}
+                    onProgress={scrollToBottom}
+                  />
+                );
+              }
+
               if (block.kind === 'weather') {
                 const { report } = block;
                 return (
                   <div
                     key={block.id}
-                    className="rounded-xl border border-[#86efac]/22 bg-black/40 p-3 space-y-2.5"
+                    className="rounded-xl border border-[var(--term-border-soft)] bg-black/40 p-3 space-y-2.5"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -503,7 +703,7 @@ export default function NervTerminal({
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-1.5 border-t border-[#86efac]/15 pt-2 sm:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-1.5 border-t border-[var(--term-border-soft)] pt-2 sm:grid-cols-4">
                       {report.forecast.map((day) => (
                         <div key={day.date} className="text-[10px]">
                           <p className="nerv-phosphor-muted truncate">{day.date}</p>
@@ -518,7 +718,7 @@ export default function NervTerminal({
                       <button
                         type="button"
                         onClick={() => void runCommand(`weather ${report.locationName}`)}
-                        className="inline-flex items-center gap-1 rounded border border-[#86efac]/25 px-2 py-0.5 text-[10px] nerv-phosphor hover:bg-[#86efac]/15 cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded border border-[var(--term-border)] px-2 py-0.5 text-[10px] nerv-phosphor hover:bg-[var(--term-tint)] cursor-pointer"
                       >
                         <RefreshCw className="h-2.5 w-2.5" aria-hidden="true" />
                         Refresh
@@ -526,7 +726,7 @@ export default function NervTerminal({
                       <button
                         type="button"
                         onClick={() => void runCommand('weather here')}
-                        className="inline-flex items-center gap-1 rounded border border-[#86efac]/25 px-2 py-0.5 text-[10px] nerv-phosphor-muted hover:text-[#86efac] hover:bg-[#86efac]/10 cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded border border-[var(--term-border)] px-2 py-0.5 text-[10px] nerv-phosphor-muted hover:text-[var(--term-ink)] hover:bg-[var(--term-tint)] cursor-pointer"
                       >
                         <LocateFixed className="h-2.5 w-2.5" aria-hidden="true" />
                         Use my location
@@ -540,14 +740,14 @@ export default function NervTerminal({
                 return (
                   <div
                     key={block.id}
-                    className="rounded-xl border border-[#fb7185]/35 bg-[#2a060a]/45 p-2.5 space-y-2"
+                    className="rounded-xl border border-[var(--term-warn-border)] bg-[var(--term-warn-bg)] p-2.5 space-y-2"
                   >
                     <p className="nerv-phosphor-warn">Weather lookup failed: {block.message}</p>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => void runCommand(block.query ? `weather ${block.query}` : 'weather')}
-                        className="inline-flex items-center gap-1 rounded border border-[#fb7185]/40 px-2 py-0.5 text-[10px] nerv-phosphor-warn hover:bg-[#fb7185]/15 cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded border border-[var(--term-warn-border)] px-2 py-0.5 text-[10px] nerv-phosphor-warn hover:bg-white/10 cursor-pointer"
                       >
                         <RefreshCw className="h-2.5 w-2.5" aria-hidden="true" />
                         Retry
@@ -555,7 +755,7 @@ export default function NervTerminal({
                       <button
                         type="button"
                         onClick={() => void runCommand('weather')}
-                        className="inline-flex items-center gap-1 rounded border border-[#86efac]/25 px-2 py-0.5 text-[10px] nerv-phosphor hover:bg-[#86efac]/10 cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded border border-[var(--term-border)] px-2 py-0.5 text-[10px] nerv-phosphor hover:bg-[var(--term-tint)] cursor-pointer"
                       >
                         Coimbatore default
                       </button>
@@ -569,7 +769,7 @@ export default function NervTerminal({
                 return (
                   <div
                     key={block.id}
-                    className="rounded-xl border border-[#86efac]/22 bg-black/40 p-3 space-y-1.5"
+                    className="rounded-xl border border-[var(--term-border-soft)] bg-black/40 p-3 space-y-1.5"
                   >
                     <p className="nerv-phosphor-accent font-semibold flex items-center gap-1.5">
                       <Compass className="h-3.5 w-3.5" aria-hidden="true" />
@@ -600,7 +800,7 @@ export default function NervTerminal({
                     <p className="nerv-phosphor-accent font-semibold">
                       GITHUB PUBLIC REPOS · @{block.username}
                     </p>
-                    <div className="divide-y divide-[#86efac]/12 border-y border-[#86efac]/18">
+                    <div className="divide-y divide-[var(--term-border-soft)] border-y border-[var(--term-border-soft)]">
                       {block.repos.map((repo) => (
                         <div key={repo.name} className="py-1.5">
                           <div className="flex items-center justify-between gap-2">
@@ -632,8 +832,8 @@ export default function NervTerminal({
               if (block.kind === 'syslog') {
                 const liveEntries = syslogEntries;
                 return (
-                  <div key={block.id} className="rounded-xl border border-[#86efac]/20 bg-black/45 p-2.5 space-y-1">
-                    <div className="flex items-center justify-between gap-2 border-b border-[#86efac]/15 pb-1.5">
+                  <div key={block.id} className="rounded-xl border border-[var(--term-border-soft)] bg-black/45 p-2.5 space-y-1">
+                    <div className="flex items-center justify-between gap-2 border-b border-[var(--term-border-soft)] pb-1.5">
                       <span className="text-[10px] nerv-phosphor-muted">
                         SIMULATED NERV SYSLOG {syslogFollowing ? '(FOLLOWING)' : ''}
                       </span>
@@ -641,7 +841,7 @@ export default function NervTerminal({
                         <button
                           type="button"
                           onClick={() => setSyslogFollowing((v) => !v)}
-                          className="rounded border border-[#86efac]/25 px-1.5 py-0.5 text-[10px] nerv-phosphor hover:bg-[#86efac]/15 cursor-pointer"
+                          className="rounded border border-[var(--term-border)] px-1.5 py-0.5 text-[10px] nerv-phosphor hover:bg-[var(--term-tint)] cursor-pointer"
                         >
                           {syslogFollowing ? 'Pause' : 'Follow'}
                         </button>
@@ -651,7 +851,7 @@ export default function NervTerminal({
                             setSyslogEntries([]);
                             setSyslogFollowing(false);
                           }}
-                          className="rounded border border-white/15 px-1.5 py-0.5 text-[10px] nerv-phosphor-muted hover:text-[#fb7185] cursor-pointer"
+                          className="rounded border border-white/15 px-1.5 py-0.5 text-[10px] nerv-phosphor-muted hover:text-[var(--term-ink-warn)] cursor-pointer"
                         >
                           Clear
                         </button>
@@ -687,13 +887,13 @@ export default function NervTerminal({
           </div>
 
           {/* Clickable Command Suggestions Strip */}
-          <div className="relative z-10 flex items-center gap-1.5 overflow-x-auto border-t border-[#86efac]/15 bg-black/30 px-3 py-1.5">
+          <div className="relative z-10 flex items-center gap-1.5 overflow-x-auto border-t border-[var(--term-border-soft)] bg-black/30 px-3 py-1.5">
             {SUGGESTED_COMMANDS.map((cmd) => (
               <button
                 key={cmd}
                 type="button"
                 onClick={() => void runCommand(cmd)}
-                className="shrink-0 rounded-full border border-[#86efac]/22 bg-[#86efac]/8 px-2.5 py-0.5 font-mono text-[10px] nerv-phosphor hover:border-[#86efac]/55 hover:bg-[#86efac]/18 transition-colors cursor-pointer"
+                className="shrink-0 rounded-full border border-[var(--term-border-soft)] bg-[var(--term-tint)] px-2.5 py-0.5 font-mono text-[10px] nerv-phosphor hover:border-[var(--term-border-strong)] hover:bg-[var(--term-tint-hover)] transition-colors cursor-pointer"
               >
                 {cmd}
               </button>
@@ -701,7 +901,7 @@ export default function NervTerminal({
           </div>
 
           {/* Live Command Prompt Input */}
-          <div className="relative z-10 flex items-center gap-2 border-t border-[#86efac]/20 bg-black/50 px-3.5 py-2.5 font-mono text-[12px]">
+          <div className="relative z-10 flex items-center gap-2 border-t border-[var(--term-border-soft)] bg-black/50 px-3.5 py-2.5 font-mono text-[12px]">
             <span className="nerv-phosphor-muted shrink-0 select-none">{`unit01:${cwd}$`}</span>
             <div className="relative flex flex-1 items-center min-w-0 overflow-hidden">
               <div
@@ -709,7 +909,7 @@ export default function NervTerminal({
                 className="pointer-events-none flex items-center whitespace-pre text-[12px]"
               >
                 <span className="invisible">{input}</span>
-                <span className="nerv-cursor-blink inline-block h-3.5 w-[7px] bg-[#86efac]/85 shrink-0" />
+                <span className="nerv-cursor-blink inline-block h-3.5 w-[7px] bg-[var(--term-cursor)] shrink-0" />
               </div>
               <input
                 ref={inputRef}
@@ -722,7 +922,7 @@ export default function NervTerminal({
                 autoComplete="off"
                 aria-label="NERV OS terminal command input"
                 placeholder="type help..."
-                className="absolute inset-0 w-full bg-transparent nerv-phosphor-accent placeholder:text-[#647b74] outline-none caret-transparent"
+                className="absolute inset-0 w-full bg-transparent nerv-phosphor-accent placeholder:text-[var(--term-placeholder)] outline-none caret-transparent"
               />
             </div>
           </div>

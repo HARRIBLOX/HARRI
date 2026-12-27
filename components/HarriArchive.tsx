@@ -58,12 +58,18 @@ export default function HarriArchive() {
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [hardwareExploded, setHardwareExploded] = useState(0);
   const [webglFailed, setWebglFailed] = useState(false);
-  const [berserkActive, setBerserkActive] = useState(false);
   const [splashDone, setSplashDone] = useState(false);
 
   const cursorVeilRef = useRef<HTMLDivElement>(null);
+  const berserkOverlayRef = useRef<HTMLDivElement>(null);
+  const terminalBtnRef = useRef<HTMLButtonElement>(null);
   const musicRef = useRef<HTMLAudioElement>(null);
   const userPausedRef = useRef(false);
+  const suppressBerserkRef = useRef(true);
+
+  useEffect(() => {
+    suppressBerserkRef.current = !splashDone || terminalOpen || Boolean(activeDiscId);
+  }, [splashDone, terminalOpen, activeDiscId]);
 
   // Sync DOM data-theme attribute whenever theme changes
   useEffect(() => {
@@ -152,35 +158,41 @@ export default function HarriArchive() {
     archiveAudio.playGlassChime(next === 'asuka' ? 560 : 740, isMuted);
   }, [theme, isMuted]);
 
-  // Edge-triggered violet Japanese "BERSERK" (暴走 / バーサーク) glitch overlay + pointer light veil
+  // Progressive edge-triggered violet Japanese "BERSERK" (暴走 / バーサーク) glitch overlay + pointer light veil
   useEffect(() => {
     const veil = cursorVeilRef.current;
     let tx = -9999;
     let ty = -9999;
     let cx = -9999;
     let cy = -9999;
+    let targetBerserk = 0;
+    let currentBerserk = 0;
+    let lastRendered = -1;
     let raf = 0;
 
     const onMove = (e: PointerEvent) => {
       tx = e.clientX - 180;
       ty = e.clientY - 180;
 
-      // Detect proximity to any viewport edge
+      // Progressive proximity ramp as cursor nears any viewport edge (0 center -> 1 edge)
+      if (suppressBerserkRef.current) {
+        targetBerserk = 0;
+        return;
+      }
       const w = window.innerWidth;
       const h = window.innerHeight;
-      const marginX = Math.max(44, Math.min(82, w * 0.06));
-      const marginY = Math.max(40, Math.min(72, h * 0.065));
-      const nearEdge =
-        e.clientX <= marginX ||
-        e.clientX >= w - marginX ||
-        e.clientY <= marginY ||
-        e.clientY >= h - marginY;
-
-      setBerserkActive((prev) => (prev !== nearEdge ? nearEdge : prev));
+      const zoneX = Math.max(64, Math.min(140, w * 0.11));
+      const zoneY = Math.max(60, Math.min(120, h * 0.11));
+      const distX = Math.min(e.clientX, w - e.clientX) / zoneX;
+      const distY = Math.min(e.clientY, h - e.clientY) / zoneY;
+      const nearest = Math.max(0, Math.min(1, Math.min(distX, distY)));
+      const linear = 1 - nearest;
+      // Smooth eased ramp so the interior stays completely calm
+      targetBerserk = linear * linear * (3 - 2 * linear);
     };
 
     const onLeave = () => {
-      setBerserkActive(false);
+      targetBerserk = 0;
     };
 
     const loop = () => {
@@ -189,6 +201,23 @@ export default function HarriArchive() {
       if (veil) {
         veil.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0)`;
       }
+
+      if (suppressBerserkRef.current) {
+        targetBerserk = 0;
+      }
+      currentBerserk += (targetBerserk - currentBerserk) * 0.12;
+      if (Math.abs(currentBerserk - targetBerserk) < 0.002) {
+        currentBerserk = targetBerserk;
+      }
+
+      const overlay = berserkOverlayRef.current;
+      if (overlay && Math.abs(currentBerserk - lastRendered) > 0.001) {
+        lastRendered = currentBerserk;
+        const clamped = Math.max(0, Math.min(1, currentBerserk));
+        overlay.style.setProperty('--berserk', clamped.toFixed(3));
+        overlay.style.visibility = clamped > 0.004 ? 'visible' : 'hidden';
+      }
+
       raf = requestAnimationFrame(loop);
     };
 
@@ -370,7 +399,7 @@ export default function HarriArchive() {
         />
       )}
 
-      {/* Full-Screen Shattering Glass Window Splash Screen */}
+      {/* Full-Screen Iridescent Oil-Ripple Glass Splash Screen */}
       {!splashDone && (
         <GlassSplash
           theme={theme}
@@ -379,30 +408,25 @@ export default function HarriArchive() {
         />
       )}
 
-      {/* Edge-Triggered Japanese "BERSERK" (暴走 / バーサーク) Violet Glitch Overlay */}
-      <AnimatePresence>
-        {splashDone && berserkActive && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.14 }}
-            aria-hidden="true"
-            className="berserk-overlay"
+      {/* Progressive Edge-Triggered Japanese "BERSERK" (暴走 / バーサーク) Violet Glitch Overlay */}
+      {splashDone && (
+        <div
+          ref={berserkOverlayRef}
+          aria-hidden="true"
+          className="berserk-overlay"
+        >
+          <div className="berserk-scanlines" />
+          <span
+            data-text="暴走"
+            className="berserk-glitch-text text-[clamp(5.5rem,20vw,15rem)] select-none"
           >
-            <div className="berserk-scanlines" />
-            <span
-              data-text="暴走"
-              className="berserk-glitch-text text-[clamp(5.5rem,20vw,15rem)] select-none"
-            >
-              暴走
-            </span>
-            <span className="berserk-katakana mt-3 text-[clamp(1rem,2.6vw,1.9rem)] select-none">
-              バーサーク
-            </span>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            暴走
+          </span>
+          <span className="berserk-katakana mt-3 text-[clamp(1rem,2.6vw,1.9rem)] select-none">
+            バーサーク
+          </span>
+        </div>
+      )}
 
       {/* Minimal Floating Top Bar */}
       <header
@@ -424,14 +448,23 @@ export default function HarriArchive() {
         <div className="pointer-events-auto flex items-center gap-2 shrink-0">
           {!isIntroRunning && (
             <button
+              ref={terminalBtnRef}
               type="button"
               onClick={() => setTerminalOpen((v) => !v)}
               aria-expanded={terminalOpen}
               className={`liquid-btn px-3.5 py-2 text-xs font-mono tracking-wider whitespace-nowrap shrink-0 ${
-                terminalOpen ? '!border-[#86efac]/60 !text-[#d1fae5]' : ''
+                terminalOpen ? '!border-[var(--accent-bright)] !text-[var(--ink)]' : ''
               }`}
+              style={
+                terminalOpen
+                  ? {
+                      background: 'linear-gradient(180deg, rgba(255,255,255,0.18) 0%, var(--accent-soft) 100%)',
+                      boxShadow: '0 0 20px -4px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.42)',
+                    }
+                  : undefined
+              }
             >
-              <Terminal className="h-3.5 w-3.5 text-[#86efac]" aria-hidden="true" />
+              <Terminal className="h-3.5 w-3.5 text-[var(--accent-bright)]" aria-hidden="true" />
               <span className="hidden sm:inline">Terminal</span>
             </button>
           )}
@@ -694,14 +727,16 @@ export default function HarriArchive() {
         disc={activeDisc}
         total={DISC_CATALOGUE.length}
         hardwareExploded={hardwareExploded}
+        disabled={terminalOpen}
         onToggleExploded={() => setHardwareExploded((v) => (v > 0.5 ? 0 : 1))}
         onClose={() => handleSelectDisc(null)}
         onStep={handleStep}
       />
 
-      {/* NERV OS // Field Terminal (Old-School Liquid Glass + VHS CRT) */}
+      {/* NERV OS // Field Terminal (Theme-Synced Liquid Glass + VHS CRT) */}
       <NervTerminal
         open={terminalOpen && splashDone}
+        anchorRef={terminalBtnRef}
         onClose={() => setTerminalOpen(false)}
         onOpenDisc={handleSelectDisc}
         isPlaying={isPlaying}

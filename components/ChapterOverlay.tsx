@@ -16,6 +16,7 @@ interface ChapterOverlayProps {
   disc: DiscChapter | null;
   total: number;
   hardwareExploded: number;
+  disabled?: boolean;
   onToggleExploded: () => void;
   onClose: () => void;
   onStep: (dir: -1 | 1) => void;
@@ -32,6 +33,7 @@ export default function ChapterOverlay({
   disc,
   total,
   hardwareExploded,
+  disabled = false,
   onToggleExploded,
   onClose,
   onStep,
@@ -47,7 +49,7 @@ export default function ChapterOverlay({
   }
 
   useEffect(() => {
-    if (!disc) return;
+    if (!disc || disabled) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (lightboxOpen) setLightboxOpen(false);
@@ -60,7 +62,7 @@ export default function ChapterOverlay({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [disc, lightboxOpen, onClose, onStep]);
+  }, [disc, disabled, lightboxOpen, onClose, onStep]);
 
   const filteredExperiments =
     disc?.experiments?.filter((item) => expFilter === 'All' || item.category === expFilter) ?? [];

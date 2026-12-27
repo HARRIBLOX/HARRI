@@ -56,9 +56,26 @@ export interface SyslogEntry {
   message: string;
 }
 
+export interface FastfetchRow {
+  label: string;
+  value: string;
+  tone?: TerminalTone;
+}
+
+export interface FastfetchPayload {
+  header: string;
+  subtitle?: string;
+  art?: string[];
+  rows: FastfetchRow[];
+  footer?: string;
+  swatches?: boolean;
+  animate?: boolean;
+}
+
 export type TerminalBlock =
   | { id: string; kind: 'command'; cwd: string; text: string }
   | { id: string; kind: 'lines'; lines: Array<{ text: string; tone?: TerminalTone }> }
+  | { id: string; kind: 'fastfetch'; payload: FastfetchPayload }
   | { id: string; kind: 'weather'; report: WeatherReport }
   | { id: string; kind: 'weather-error'; query: string; message: string }
   | { id: string; kind: 'space'; snapshot: SpaceSnapshot }
